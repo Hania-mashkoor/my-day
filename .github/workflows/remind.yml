@@ -1,0 +1,37 @@
+name: Hourly My Day reminder
+
+on:
+  schedule:
+    - cron: '2 * * * *'   # every hour (GitHub may run it a few minutes late)
+  workflow_dispatch:       # "Run workflow" button = send one now (for testing)
+
+permissions:
+  contents: write
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Send the reminder
+        env:
+          VAPID_PUBLIC: ${{ secrets.VAPID_PUBLIC }}
+          VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
+          SUBSCRIPTIONS: ${{ secrets.SUBSCRIPTIONS }}
+          FROM_HOUR: ${{ vars.FROM_HOUR || '8' }}
+          TO_HOUR: ${{ vars.TO_HOUR || '23' }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          mkdir -p /tmp/wp && cd /tmp/wp && npm init -y >/dev/null && npm i web-push@3.6.7 --silent >/dev/null
+          NODE_PATH=/tmp/wp/node_modules node "$GITHUB_WORKSPACE/.github/remind.js"
+      - name: Keep the hourly job alive (GitHub pauses it after 60 quiet days)
+        run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt $(( 40*24*3600 )) ]; then
+            git config user.name "my-day-bot"
+            git config user.email "my-day-bot@users.noreply.github.com"
+            git commit --allow-empty -m "Keep hourly reminder alive"
+            git push
+          fi
