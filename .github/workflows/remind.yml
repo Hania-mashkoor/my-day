@@ -1,4 +1,5 @@
 name: Hourly My Day reminder
+# Runs every hour at :02 (re-registered 2 Dec 2026)
 
 on:
   schedule:
