@@ -18,7 +18,7 @@ if (!Array.isArray(subs)) subs = [subs];
 webpush.setVapidDetails('https://hania-mashkoor.github.io/my-day/',
   process.env.VAPID_PUBLIC, process.env.VAPID_PRIVATE);
 
-const body = JSON.stringify({ title: 'My Day', body: 'Time to check in 🌿' });
+const body = JSON.stringify({ title: 'Time to check in 🌿', body: '' });
 Promise.all(subs.map(s => webpush.sendNotification(s, body, { TTL: 3600, urgency: 'high' })
   .then(r => console.log('Sent:', r.statusCode))
   .catch(e => { console.log('Failed:', e.statusCode, e.body || e.message); process.exitCode = 1; })));

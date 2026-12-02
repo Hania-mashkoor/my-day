@@ -5,8 +5,8 @@ self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (x) {}
-  e.waitUntil(self.registration.showNotification(d.title || 'My Day', {
-    body: d.body || 'Time to check in 🌿',
+  e.waitUntil(self.registration.showNotification(d.title || 'Time to check in 🌿', {
+    body: d.body || '',
     tag: 'myday-hourly',
     icon: 'icon-180.png'
   }));
