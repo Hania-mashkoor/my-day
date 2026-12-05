@@ -6,7 +6,7 @@ const hour = Number(new Intl.DateTimeFormat('en-GB', {
 }).format(new Date()));
 const from = Number(process.env.FROM_HOUR), to = Number(process.env.TO_HOUR);
 const awake = from <= to ? (hour >= from && hour <= to) : (hour >= from || hour <= to);
-if (!awake && process.env.EVENT !== 'workflow_dispatch') {
+if (!awake && process.env.FORCE !== 'true') {
   console.log(`Quiet hour in Karachi (${hour}:00), nothing sent.`);
   process.exit(0);
 }

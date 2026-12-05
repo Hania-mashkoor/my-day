@@ -1,33 +1,73 @@
 name: Hourly My Day reminder
-# Runs every hour at :02 (re-registered 2 Dec 2026)
+# GitHub's own hourly schedule only ran 1-3 times a day for this repo (Dec 2026),
+# so the reminder now runs as a chain: each run stays awake for 5 hours, sends at
+# every full hour, then starts the next run itself. The schedule below is only a
+# backup that restarts the chain if it ever stops.
 
 on:
   schedule:
-    - cron: '2 * * * *'   # every hour (GitHub may run it a few minutes late)
-  workflow_dispatch:       # "Run workflow" button = send one now (for testing)
+    - cron: '17 */2 * * *'
+  workflow_dispatch:
+    inputs:
+      test:
+        description: 'Send one reminder right now (test only)'
+        type: boolean
+        default: false
+
+# Only one chain at a time. A test run has its own group so it never waits.
+concurrency:
+  group: ${{ inputs.test && 'test' || 'hourly-chain' }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
-  send:
+  test:
+    if: ${{ inputs.test }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-      - name: Send the reminder
+      - name: Send one reminder now
         env:
           VAPID_PUBLIC: ${{ secrets.VAPID_PUBLIC }}
           VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
           SUBSCRIPTIONS: ${{ secrets.SUBSCRIPTIONS }}
           FROM_HOUR: ${{ vars.FROM_HOUR || '8' }}
           TO_HOUR: ${{ vars.TO_HOUR || '23' }}
-          EVENT: ${{ github.event_name }}
+          FORCE: 'true'
         run: |
           mkdir -p /tmp/wp && cd /tmp/wp && npm init -y >/dev/null && npm i web-push@3.6.7 --silent >/dev/null
           NODE_PATH=/tmp/wp/node_modules node "$GITHUB_WORKSPACE/.github/remind.js"
-      - name: Keep the hourly job alive (GitHub pauses it after 60 quiet days)
+
+  hourly:
+    if: ${{ !inputs.test }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - name: Send at each full hour for the next 5 hours
+        env:
+          VAPID_PUBLIC: ${{ secrets.VAPID_PUBLIC }}
+          VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
+          SUBSCRIPTIONS: ${{ secrets.SUBSCRIPTIONS }}
+          FROM_HOUR: ${{ vars.FROM_HOUR || '8' }}
+          TO_HOUR: ${{ vars.TO_HOUR || '23' }}
+        run: |
+          mkdir -p /tmp/wp && (cd /tmp/wp && npm init -y >/dev/null && npm i web-push@3.6.7 --silent >/dev/null)
+          for i in 1 2 3 4 5; do
+            wait=$(( 3600 - $(date +%s) % 3600 ))
+            echo "Waiting $wait seconds until the next full hour"
+            sleep "$wait"
+            NODE_PATH=/tmp/wp/node_modules node "$GITHUB_WORKSPACE/.github/remind.js" || echo "Send failed, carrying on"
+          done
+      - name: Start the next run of the chain
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run remind.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f test=false
+      - name: Keep the backup schedule alive (GitHub pauses it after 60 quiet days)
         run: |
           last=$(git log -1 --format=%ct)
           if [ $(( $(date +%s) - last )) -gt $(( 40*24*3600 )) ]; then
